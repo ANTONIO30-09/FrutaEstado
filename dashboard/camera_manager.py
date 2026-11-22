@@ -57,7 +57,7 @@ class CameraManager:
         if config_path.exists():
             try:
                 web_cfg = json.loads(config_path.read_text())
-                cfg = replace(cfg, cam_url=web_cfg.get("cam_url", cfg.cam_url))
+                cfg = replace(cfg, cam_url=web_cfg.get("cam_url", cfg.cam_url), esp32_ip=web_cfg.get("esp32_ip", cfg.esp32_ip))
             except Exception:
                 pass
 
@@ -134,12 +134,16 @@ class CameraManager:
                     if estado and (estado != estado_anterior or mejor_perfil != tipo_anterior):
                         try:
                             insertar_registro(estado=estado, pct_verde=mejor_res.pct_verde, pct_madura=mejor_res.pct_madura, pct_pasada=mejor_res.pct_pasada, tipo_fruta=mejor_perfil, db_path=cfg.db_path)
-                            enviar_estado(cfg.esp32_ip, cfg.esp32_port, cfg.esp32_endpoint, estado)
+                            print(f"[DEBUG] Enviando '{estado}' al ESP32 en http://{cfg.esp32_ip}:{cfg.esp32_port}{cfg.esp32_endpoint}")
+                            exito = enviar_estado(cfg.esp32_ip, cfg.esp32_port, cfg.esp32_endpoint, estado)
+                            if exito:
+                                print(f"[NUEVO] {mejor_perfil} | {estado} | ✅ ESP32 OK")
+                            else:
+                                print(f"[NUEVO] {mejor_perfil} | {estado} | ⚠️ FALLO RED ESP32")
                             estado_anterior = estado
                             tipo_anterior = mejor_perfil
-                            print(f"[NUEVO] {mejor_perfil} | {estado}")
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            print(f"[ERROR] {e}")
                             
                     cv2.rectangle(frame, (bbox_para_dibujar[0], bbox_para_dibujar[1]), (bbox_para_dibujar[2], bbox_para_dibujar[3]), (0, 255, 0), 2)
                     cv2.putText(frame, f"{mejor_perfil} | {ESTADOS_ES.get(estado, '-')}", (bbox_para_dibujar[0], bbox_para_dibujar[1] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
