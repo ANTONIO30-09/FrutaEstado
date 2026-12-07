@@ -57,3 +57,14 @@ logs/
 
 # Git internals que pueden colarse si se redirige salida de git
 FETCH_HEAD
+
+# --- Firmware ESP32 (PlatformIO) ---
+firmware/**/.pio/
+firmware/**/secrets.h
+firmware/**/build/
+
+*.pt
+
+config/dispositivos.json
+config/firebase_key.json
+models/*.onnx

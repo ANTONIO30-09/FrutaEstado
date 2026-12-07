@@ -13,13 +13,14 @@
 
   <header class="topbar">
     <div class="brand">
+      <img src="/static/img/LOGOFrutaEstado.png" alt="Logo" class="header-logo">
       <h1>FrutaEstado</h1>
-      <div class="subtitulo">Clasificador de madurez en tiempo real</div>
+      <div class="subtitulo">Clasificador de madurez industrial</div>
     </div>
     <div class="controls">
-      <label for="selector-fruta">Fruta</label>
+      <label for="selector-fruta">Filtrar por fruta</label>
       <select id="selector-fruta">
-        <option value="">Ver todos</option>
+        <option value="">Ver todas</option>
         <option value="platano">Plátano</option>
         <option value="mandarina">Mandarina</option>
         <option value="manzana_verde">Manzana verde</option>
@@ -27,72 +28,105 @@
         <option value="uva_verde">Uva verde</option>
         <option value="uva_morada">Uva morada</option>
       </select>
+            <button class="btn-registros" id="btn-registros" style="margin-left: auto;">Últimos registros</button>
       <div id="estado-conexion" class="status-pill">Consultando…</div>
+            <a href="/setup" class="btn-registros" style="text-decoration: none; margin-left: 1rem;">⚙️ Configurar Cámara</a>
+      <a href="/logout" class="btn-registros" style="background: rgba(255,75,75,0.2); border-color: rgba(255,75,75,0.5); color: #ff4b4b; text-decoration: none; margin-left: 1rem;">Salir</a>
     </div>
   </header>
 
-  <main class="layout">
-
-    <!-- Panel izquierdo: contadores por estado -->
-    <aside class="left-panel glass">
-      <h2>Resumen</h2>
-      <div class="stat-row">
-        <div class="label"><span class="dot s"></span>Madura</div>
-        <div class="val" id="contador-s">0</div>
-      </div>
-      <div class="stat-row">
-        <div class="label"><span class="dot a"></span>Inmadura</div>
-        <div class="val" id="contador-a">0</div>
-      </div>
-      <div class="stat-row">
-        <div class="label"><span class="dot r"></span>Pasada</div>
-        <div class="val" id="contador-r">0</div>
-      </div>
-      <div class="total-card">
-        <div class="lbl">Total</div>
-        <div class="val" id="contador-total">0</div>
-      </div>
-    </aside>
-
-    <!-- Panel central: fruta con gauge circular -->
-    <section class="center-panel">
-      <div class="fruit-wrapper">
-        <svg class="gauge-svg" viewBox="0 0 200 200">
+  <!-- Primera Fila: Fruta (Izq) y Gráfico (Der) -->
+  <main class="layout-top">
+    <!-- Panel Izquierdo: Fruta -->
+    <section class="left-panel glass" style="position:relative;">
+      <div class="fruit-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
+        <svg class="gauge-svg" viewBox="0 0 200 200" style="position:absolute; width:80%; height:80%;">
           <circle class="track" cx="100" cy="100" r="92"/>
-          <circle id="arc-s" class="arc arc-s" cx="100" cy="100" r="92"
-                  stroke-dasharray="0 578" stroke-dashoffset="0"/>
-          <circle id="arc-a" class="arc arc-a" cx="100" cy="100" r="92"
-                  stroke-dasharray="0 578" stroke-dashoffset="0"/>
-          <circle id="arc-r" class="arc arc-r" cx="100" cy="100" r="92"
-                  stroke-dasharray="0 578" stroke-dashoffset="0"/>
+          <circle id="arc-s" class="arc arc-s" cx="100" cy="100" r="92" stroke-dasharray="0 578" stroke-dashoffset="0"/>
+          <circle id="arc-a" class="arc arc-a" cx="100" cy="100" r="92" stroke-dasharray="0 578" stroke-dashoffset="0"/>
+          <circle id="arc-r" class="arc arc-r" cx="100" cy="100" r="92" stroke-dasharray="0 578" stroke-dashoffset="0"/>
         </svg>
-
-        <div class="fruit-img" id="fruit-img">
-          <!-- El JS inyecta aqui el SVG segun la fruta seleccionada -->
+        <div class="fruit-img" id="fruit-img" style="width: 70%; height: 70%; z-index: 2;">
+          <!-- El JS inyecta aqui el SVG/PNG segun la fruta -->
         </div>
       </div>
-      <div class="estado-actual" id="estado-actual">
+      <div class="estado-actual" id="estado-actual" style="position:absolute; bottom:2rem; left:50%; transform:translateX(-50%);">
         Estado actual: <strong>—</strong>
       </div>
     </section>
 
-    <!-- Panel derecho: gráfica por minuto -->
+    <!-- Panel Derecho: Gráfico por Segundo -->
     <aside class="right-panel glass">
-      <h2>Registros por minuto (última hora)</h2>
-      <div class="chart-wrap"><canvas id="chart-serie"></canvas></div>
+      <h2>Historial de actividad</h2>
+      <div class="chart-wrap" style="height: 100%; min-height: 400px;"><canvas id="chart-serie"></canvas></div>
     </aside>
-
   </main>
 
-  <!-- Botón flotante -->
-  <button class="btn-registros" id="btn-registros">
-    Últimos registros
-    <span class="arrow">▲</span>
-  </button>
-
-  <!-- Panel flotante de registros -->
   <div class="floating-panel" id="floating-panel">
-    <h2>Últimos 10 registros</h2>
+    <div class="panel-header">
+      <h2>Últimos 10 registros</h2>
+      <button class="btn-cerrar-panel" id="btn-cerrar-panel" aria-label="Cerrar panel">
+        <span class="chevron">▼</span>
+      </button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Hora</th>
+          <th>Estado</th>
+          <th>Fruta</th>
+          <th>% Verde</th>
+          <th>% Madura</th>
+          <th>% Pasada</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-ultimos">
+        <tr><td colspan="6" style="text-align:center;opacity:0.6;">Cargando…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+
+  <!-- Segunda Fila (Scroll hacia abajo): Resumen Horizontal -->
+  <section class="summary-row glass">
+    <div class="summary-item">
+      <span style="display:inline-block; width:14px; height:14px; background:#4bb84b; border-radius:50%; margin-right:10px; box-shadow:0 0 8px #4bb84b;"></span>
+      Madura <strong class="val" id="contador-s">0</strong>
+    </div>
+    <div class="summary-item">
+      <span style="display:inline-block; width:14px; height:14px; background:#ffd700; border-radius:50%; margin-right:10px; box-shadow:0 0 8px #ffd700;"></span>
+      Inmadura <strong class="val" id="contador-a">0</strong>
+    </div>
+    <div class="summary-item">
+      <span style="display:inline-block; width:14px; height:14px; background:#ff4b4b; border-radius:50%; margin-right:10px; box-shadow:0 0 8px #ff4b4b;"></span>
+      Pasada <strong class="val" id="contador-r">0</strong>
+    </div>
+    <div class="summary-item total"><span>Total</span> <strong class="val" id="contador-total">0</strong></div>
+  </section>
+
+  <!-- Tercera Fila: Cámara -->
+  <section class="camera-section glass">
+    <div class="cam-header">
+      <h2>Cámara en Vivo (YOLO)</h2>
+      <button id="btn-camara" class="btn-camara">Encender Cámara</button>
+    </div>
+    <div class="video-container">
+      <img id="video-stream" src="" alt="Camara apagada" style="display:none;">
+      <div id="video-placeholder">
+        <h3>Cámara Apagada</h3>
+        <p>Presiona "Encender Cámara" para iniciar el flujo</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Panel flotante de registros (Opcional, se mantiene) -->
+  <div class="floating-panel" id="floating-panel">
+    <div class="panel-header">
+      <h2>Últimos 10 registros</h2>
+      <button class="btn-cerrar-panel" id="btn-cerrar-panel" aria-label="Cerrar panel">
+        <span class="chevron">▼</span>
+      </button>
+    </div>
     <table>
       <thead>
         <tr>
@@ -111,6 +145,8 @@
   </div>
 
   <script src="/static/js/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+
   <script src="/static/js/frutas.js"></script>
   <script src="/static/js/dashboard.js"></script>
 </body>

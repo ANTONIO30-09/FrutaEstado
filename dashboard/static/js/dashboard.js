@@ -6,7 +6,7 @@
 // - Selector de fruta: POST /api/perfil + refetch.
 
 const REFRESH_MS = 6000;
-const COLORES = { S: "#4bb84b", A: "#8ce68c", R: "#227b22" };
+const COLORES = { S: "#4bb84b", A: "#ffd700", R: "#ff4b4b" };
 const CIRCUNFERENCIA = 2 * Math.PI * 92; // radio del gauge = 92
 
 let chartSerie = null;
@@ -96,32 +96,57 @@ function actualizarEstadoActual(ultimos) {
 // ---------- Gráfica de línea ----------
 function initChartSerie() {
   const ctx = document.getElementById("chart-serie").getContext("2d");
+  
+  // Creamos un degradado verde para el efecto "montaña"
+  const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+  gradient.addColorStop(0, "rgba(75, 184, 75, 0.8)"); // Verde intenso arriba
+  gradient.addColorStop(1, "rgba(75, 184, 75, 0.0)"); // Transparente abajo
+
   chartSerie = new Chart(ctx, {
     type: "line",
     data: {
-      labels: [],
       datasets: [{
-        label: "Registros por minuto",
+        label: "Registros",
         data: [],
-        borderColor: "#8ce68c",
-        backgroundColor: "rgba(140,230,140,0.12)",
-        fill: true,
-        tension: 0.4,
-        pointRadius: 4,
-        pointBackgroundColor: "#8ce68c",
-        pointBorderColor: "#104010",
+        borderColor: "#4bb84b",
+        backgroundColor: gradient, // Aplicamos el degradado
+        fill: true, // Rellenar el área debajo de la línea
+        tension: 0.2, // Curvatura suave (estilo colina)
+        pointRadius: 0,
+        pointHoverRadius: 6,
+        pointBackgroundColor: "#fff",
+        pointBorderColor: "#4bb84b",
         pointBorderWidth: 2,
-        borderWidth: 2.5,
+        borderWidth: 3,
       }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false }, // Ocultamos la leyenda para que se vea más limpio
+        tooltip: {
+          mode: 'index',
+          intersect: false,
+        }
+      },
       scales: {
         x: {
+          type: 'time',
+          time: {
+            minUnit: 'second',
+            displayFormats: {
+              minute: 'HH:mm',
+              minute: 'HH:mm',
+              hour: 'HH:mm'
+            }
+          },
           ticks: {
             color: "rgba(255,255,255,0.65)",
             font: { family: "Inter", size: 11 },
+            maxRotation: 0,
+            autoSkip: true, // Evita que se amontonen las horas
+            maxTicksLimit: 8 // Máximo 8 etiquetas en el eje X
           },
           grid: { color: "rgba(255,255,255,0.08)", drawBorder: false },
         },
@@ -129,20 +154,11 @@ function initChartSerie() {
           beginAtZero: true,
           ticks: {
             color: "rgba(255,255,255,0.65)",
-            precision: 0,
+            precision: 0, // Solo números enteros
             font: { family: "Inter", size: 11 },
+            stepSize: 1 // Salto de 1 en 1
           },
           grid: { color: "rgba(255,255,255,0.08)", drawBorder: false },
-        },
-      },
-      plugins: {
-        legend: {
-          labels: {
-            color: "rgba(255,255,255,0.85)",
-            font: { family: "Inter", size: 12, weight: 500 },
-            usePointStyle: true,
-            pointStyle: "circle",
-          },
         },
       },
     },
@@ -152,13 +168,20 @@ function initChartSerie() {
 function actualizarSerie(serie) {
   if (!chartSerie) return;
   const mapa = new Map();
+  
   for (const item of serie) {
-    const prev = mapa.get(item.minuto) || 0;
-    mapa.set(item.minuto, prev + item.conteo);
+    // db.py ahora envía el tiempo en item.tiempo_str (formato ISO con 'Z')
+    if (!item.tiempo_str) continue;
+    const tiempoMs = new Date(item.tiempo_str).getTime();
+    if (isNaN(tiempoMs)) continue;
+    const prev = mapa.get(tiempoMs) || 0;
+    mapa.set(tiempoMs, prev + item.conteo);
   }
-  const minutos = Array.from(mapa.keys()).sort();
-  chartSerie.data.labels = minutos.map((m) => m.slice(11));
-  chartSerie.data.datasets[0].data = minutos.map((m) => mapa.get(m));
+  
+  const tiempos = Array.from(mapa.keys()).sort((a, b) => a - b);
+  const datos = tiempos.map(t => ({ x: t, y: mapa.get(t) }));
+  
+  chartSerie.data.datasets[0].data = datos;
   chartSerie.update();
 }
 
@@ -172,17 +195,24 @@ function actualizarTabla(ultimos) {
       '<tr><td colspan="6" style="text-align:center;opacity:0.6;">Sin registros todavía</td></tr>';
     return;
   }
+  const estadosMap = {
+    'S': { texto: 'Madura', clase: 's' },
+    'A': { texto: 'Inmadura', clase: 'a' },
+    'R': { texto: 'Pasada', clase: 'r' }
+  };
+
   for (const r of ultimos) {
     const tr = document.createElement("tr");
     const hora = (r.timestamp || "").slice(11);
-    const clase = "badge " + (r.estado || "").toLowerCase();
+    const est = estadosMap[r.estado] || { texto: r.estado, clase: '' };
+    const clase = "badge " + est.clase;
     tr.innerHTML =
       "<td>" + hora + "</td>" +
-      '<td><span class="' + clase + '">' + r.estado + "</span></td>" +
+      '<td><span class="' + clase + '">' + est.texto + "</span></td>" +
       "<td>" + (r.tipo_fruta || "desconocida") + "</td>" +
-      "<td>" + r.pct_verde.toFixed(1) + "%</td>" +
-      "<td>" + r.pct_madura.toFixed(1) + "%</td>" +
-      "<td>" + r.pct_pasada.toFixed(1) + "%</td>";
+      "<td>" + (r.pct_verde || 0).toFixed(1) + "%</td>" +
+      "<td>" + (r.pct_madura || 0).toFixed(1) + "%</td>" +
+      "<td>" + (r.pct_pasada || 0).toFixed(1) + "%</td>";
     tbody.appendChild(tr);
   }
 }
@@ -218,19 +248,38 @@ async function onSelectorChange(ev) {
   aplicarFruta(valor);
   // Envia el perfil al backend (incluye "default" y "" para Ver todos)
   if (valor) {
-    await setPerfilEnBackend(valor);
+    setPerfilEnBackend(valor); // Sin await, para no congelar la interfaz
   }
-  await tick();
+  // No bloqueamos el hilo esperando la gráfica, el setInterval ya la actualizará
 }
 
 // ---------- Toggle panel flotante ----------
 function initBotonRegistros() {
   const btn = document.getElementById("btn-registros");
   const panel = document.getElementById("floating-panel");
+  const btnCerrar = document.getElementById("btn-cerrar-panel");
   if (!btn || !panel) return;
+
+  // Toggle desde el boton del header
   btn.addEventListener("click", () => {
     panel.classList.toggle("open");
     btn.classList.toggle("open");
+  });
+
+  // Cerrar desde el chevron dentro del panel
+  if (btnCerrar) {
+    btnCerrar.addEventListener("click", () => {
+      panel.classList.remove("open");
+      btn.classList.remove("open");
+    });
+  }
+
+  // Cerrar tambien con la tecla Escape (bonus de UX)
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && panel.classList.contains("open")) {
+      panel.classList.remove("open");
+      btn.classList.remove("open");
+    }
   });
 }
 
@@ -248,4 +297,36 @@ document.addEventListener("DOMContentLoaded", () => {
 
   tick();
   setInterval(tick, REFRESH_MS);
+});
+
+// --- Lógica de la Cámara ---
+document.addEventListener("DOMContentLoaded", () => {
+    const btnCam = document.getElementById("btn-camara");
+    const videoStream = document.getElementById("video-stream");
+    const placeholder = document.getElementById("video-placeholder");
+
+    if(btnCam) {
+        btnCam.addEventListener("click", async () => {
+            const isRunning = btnCam.textContent.includes("Apagar");
+            
+            if (isRunning) {
+                // Detener
+                await fetch("/api/camera/stop", { method: "POST" });
+                videoStream.style.display = "none";
+                videoStream.src = "";
+                placeholder.style.display = "block";
+                btnCam.textContent = "Encender Cámara";
+                btnCam.style.background = "var(--emerald)";
+            } else {
+                // Encender
+                btnCam.textContent = "Iniciando...";
+                await fetch("/api/camera/start", { method: "POST" });
+                videoStream.src = "/video_feed?t=" + new Date().getTime();
+                videoStream.style.display = "block";
+                placeholder.style.display = "none";
+                btnCam.textContent = "Apagar Cámara";
+                btnCam.style.background = "#ff4b4b";
+            }
+        });
+    }
 });

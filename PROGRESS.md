@@ -2,7 +2,7 @@
 
 Bitácora del estado del proyecto. Se actualiza al cierre de cada sesión de trabajo.
 
-**Última actualización:** Sesión de rediseño visual del dashboard cerrada — listo para integrar a `dev`
+**Última actualización:** Migración a FrutaEstadoOficial + versionado del firmware ESP32
 
 ---
 
@@ -48,7 +48,7 @@ Bitácora del estado del proyecto. Se actualiza al cierre de cada sesión de tra
 - [x] Filtro por `tipo_fruta` en `/api/resumen`
 - [x] Mock del ESP32 (`tools/mock_esp32.py`) para desarrollo sin hardware
 
-### Semana 5 — Rediseño visual y cierre UI (rama `feat/rediseno-visual`)
+### Semana 5 — Rediseño visual y cierre UI
 - [x] Rediseño completo del dashboard con estética "glass" (blur + transparencias)
 - [x] Fondo fotográfico de pasto cargado por URL externa
 - [x] Layout grid full-height con paneles estirados (resumen izquierda, gráfica derecha)
@@ -62,6 +62,20 @@ Bitácora del estado del proyecto. Se actualiza al cierre de cada sesión de tra
 - [x] Flask con `debug=False` + `use_reloader=False` en `app.py` y `run.py`
 - [x] 134 tests pasando tras el rediseño
 
+### Semana 5 — Fix UX del panel de registros (rama `fix/posicion-boton-registros`)
+- [x] Botón "Últimos registros" movido del body al header (junto al selector de fruta)
+- [x] Chevron de cierre (▼) agregado dentro del panel
+- [x] Cierre con tecla Escape como atajo de UX
+- [x] Panel de registros más compacto (~45vh) con glass real y scroll visible
+- [x] Corregido el solapamiento con la gráfica por minuto
+- [x] 134 tests pasando tras el fix
+
+### Semana 5 — Alineación con hardware real (rama `fix/alinear-colores-y-timeout-hardware`)
+- [x] Colores del overlay alineados con LEDs del ESP32 (S→verde, A→amarillo, R→rojo)
+- [x] Timeout del cliente HTTP subido de 1.0s a 1.5s (WiFi de la U saturada)
+- [x] Test `test_enviar_estado_200_devuelve_true` actualizado
+- [x] 134 tests pasando tras el fix
+
 ### Pendiente (Semana 5 — Cierre)
 - [ ] Prueba end-to-end con ESP32 real (compañero de hardware)
 - [ ] Pruebas de precisión con frutas reales — ajustar umbrales HSV si hace falta
@@ -70,6 +84,15 @@ Bitácora del estado del proyecto. Se actualiza al cierre de cada sesión de tra
 - [ ] Informe .docx
 
 ---
+
+### Sesión 2026-11-14 — Migración y versionado de firmware
+
+- [x] Detectado que el repositorio vivía en Hito 5/ y el proyecto se había movido a Hito 5/FrutaEstado/ sin reindexar.
+- [x] Reclonado limpio desde origin/dev en Hito 5/FrutaEstadoOficial/ (nueva carpeta de trabajo).
+- [x] Verificado con diff que los archivos rastreados son idénticos a origin/dev.
+- [x] Rescatado firmware/esp32_clasificador/ desde la copia local, excluyendo .pio/ (40 MB).
+- [x] Ampliado .gitignore con reglas para firmware ESP32 (pio, secrets.h, build).
+- [x] Verificado con git add -n que secrets.h (credenciales WiFi) no entra al repo.
 
 ## Decisiones técnicas tomadas
 
@@ -90,18 +113,19 @@ Bitácora del estado del proyecto. Se actualiza al cierre de cada sesión de tra
 | S5 | Flask con `debug=False` y `use_reloader=False` en `app.py` y `run.py` | El reloader reiniciaba el server en cada guardado y perdía el perfil activo. Crítico para demos en vivo. |
 | S5 | Polling de `/api/perfil` cada 2 s desde `src/main.py` | Permite hot-swap del perfil de fruta sin reiniciar el script de visión. |
 
+| S6 | Proyecto migrado a `FrutaEstadoOficial/` (clon limpio) | El repo estaba en Hito 5/ con el código movido; clonar evita reescribir historial. |
+| S6 | Firmware ESP32 versionado excluyendo `secrets.h` y `.pio/` | Entregable no versionado; secrets.h tiene credenciales reales; .pio/ son 40 MB de build. |
+
 ---
 
 ## Próximos pasos inmediatos
 
-1. **PR de `feat/rediseno-visual` hacia `dev`** (base = `dev`, NO `main`).
-2. **Mergear el PR** una vez verificado.
-3. **Borrar la rama `feat/rediseno-visual`** (local y remota) tras el merge.
-4. **Prueba end-to-end con ESP32 real** cuando el compañero lo tenga listo.
-5. **Ajustar umbrales HSV** si la clasificación real falla con frutas físicas.
-6. **Documentación final** (`README.md` extendido + `docs/decisiones.md`).
-7. **Preparar demo en vivo** e **informe .docx**.
-
+1. **Integrar YOLO** (`ultralytics`) como detector de tipo de fruta.
+2. **Pipeline híbrido** YOLO (tipo + bbox) hacia HSV (estado).
+3. **Migrar `config/perfiles_custom.json`** al formato anidado.
+4. **Prueba end-to-end con ESP32 real**.
+5. **Despliegue**: Docker para dashboard + systemd para main.py.
+6. **Documentación final**. 
 ---
 
 ## Notas operativas

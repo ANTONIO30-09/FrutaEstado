@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS registros (
     pct_madura      REAL NOT NULL,
     pct_pasada      REAL NOT NULL,
     tipo_fruta      TEXT NOT NULL DEFAULT 'desconocida',
-    timestamp       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    timestamp       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_registros_timestamp ON registros(timestamp);
 CREATE INDEX IF NOT EXISTS idx_registros_estado ON registros(estado);
@@ -49,7 +49,7 @@ def conectar(db_path: str | Path | None = None) -> sqlite3.Connection:
     ruta = _resolver_db_path(db_path)
     if ruta != ":memory:":
         Path(ruta).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(ruta)
+    conn = sqlite3.connect(ruta, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -159,10 +159,7 @@ def obtener_serie_por_minuto(
     db_path: str | Path | None = None,
     tipo_fruta: str | None = None,
 ) -> list[dict]:
-    """Serie por minuto en la ventana indicada (por defecto, última hora).
-
-    Si tipo_fruta no es None, filtra por esa fruta.
-    """
+    """Serie por minuto en la ventana indicada (por defecto, última hora)."""
     conn = conectar(db_path)
     try:
         if tipo_fruta is None:
@@ -198,7 +195,6 @@ def obtener_serie_por_minuto(
         conn.close()
     return [dict(fila) for fila in filas]
 
-
 def obtener_ultimos_registros(
     n: int = 10,
     db_path: str | Path | None = None,
@@ -228,3 +224,93 @@ def obtener_ultimos_registros(
     finally:
         conn.close()
     return [dict(fila) for fila in filas]
+
+
+def serie_por_segundo(db_path=None, ventana_segundos=14400, tipo_fruta=None):
+    """Agrupa por segundo, minuto u hora dependiendo del rango de datos."""
+    from src.config import cargar_config
+    from datetime import datetime, timedelta
+    
+    if db_path is None:
+        db_path = cargar_config().db_path
+        
+    conn = conectar(db_path)
+    try:
+        # 1. Buscamos el registro más antiguo (dentro de la ventana) y el más reciente
+        query_rango = "SELECT MIN(timestamp), MAX(timestamp) FROM registros WHERE timestamp >= datetime('now', 'localtime', ?)"
+        params_rango = [f"-{int(ventana_segundos)} seconds"]
+        if tipo_fruta:
+            query_rango += " AND tipo_fruta = ?"
+            params_rango.append(tipo_fruta)
+            
+        rango = conn.execute(query_rango, params_rango).fetchone()
+        if not rango or not rango[0]:
+            return []
+            
+        str_min, str_max = rango[0], rango[1]
+        dt_min = datetime.strptime(str_min, '%Y-%m-%d %H:%M:%S')
+        dt_max = datetime.strptime(str_max, '%Y-%m-%d %H:%M:%S')
+        
+        # 2. Calculamos cuántos minutos han pasado para elegir la escala
+        diff_minutos = (dt_max - dt_min).total_seconds() / 60
+        
+        if diff_minutos <= 15:
+            agrupar_por = "segundos"
+            sql_group = "strftime('%Y-%m-%dT%H:%M:%S', timestamp)"
+            delta = timedelta(seconds=1)
+            formato = '%Y-%m-%dT%H:%M:%S'
+        elif diff_minutos <= 180: # Hasta 3 horas
+            agrupar_por = "minutos"
+            sql_group = "strftime('%Y-%m-%dT%H:%M:00', timestamp)"
+            delta = timedelta(minutes=1)
+            formato = '%Y-%m-%dT%H:%M:00'
+        else:
+            agrupar_por = "horas"
+            sql_group = "strftime('%Y-%m-%dT%H:00:00', timestamp)"
+            delta = timedelta(hours=1)
+            formato = '%Y-%m-%dT%H:00:00'
+
+        print(f"[GRÁFICA] Agrupando por {agrupar_por} (rango de {diff_minutos:.1f} min)")
+
+        # 3. Traemos los datos agrupados según la escala elegida
+        query_datos = f"""
+            SELECT 
+                {sql_group} AS tiempo_str,
+                SUM(CASE WHEN estado='S' THEN 1 ELSE 0 END) AS S,
+                SUM(CASE WHEN estado='A' THEN 1 ELSE 0 END) AS A,
+                SUM(CASE WHEN estado='R' THEN 1 ELSE 0 END) AS R
+            FROM registros
+            WHERE timestamp >= datetime('now', 'localtime', ?)
+        """
+        params_datos = [f"-{int(ventana_segundos)} seconds"]
+        if tipo_fruta:
+            query_datos += " AND tipo_fruta = ?"
+            params_datos.append(tipo_fruta)
+            
+        query_datos += f" GROUP BY tiempo_str ORDER BY tiempo_str ASC"
+        filas = conn.execute(query_datos, params_datos).fetchall()
+        
+    finally:
+        conn.close()
+    
+    if not filas:
+        return []
+
+    # 4. Rellenar los vacíos (para que se vean las montañas)
+    datos_reales = {fila["tiempo_str"]: fila for fila in filas}
+    
+    inicio_dt = datetime.strptime(str_min, '%Y-%m-%d %H:%M:%S').replace(minute=0, second=0) if agrupar_por == "horas" else datetime.strptime(str_min, '%Y-%m-%d %H:%M:%S').replace(second=0) if agrupar_por == "minutos" else datetime.strptime(str_min, '%Y-%m-%d %H:%M:%S')
+    fin_dt = datetime.strptime(str_max, '%Y-%m-%d %H:%M:%S').replace(minute=0, second=0) if agrupar_por == "horas" else datetime.strptime(str_max, '%Y-%m-%d %H:%M:%S').replace(second=0) if agrupar_por == "minutos" else datetime.strptime(str_max, '%Y-%m-%d %H:%M:%S')
+
+    resultado = []
+    actual_dt = inicio_dt
+    while actual_dt <= fin_dt:
+        tiempo_actual = actual_dt.strftime(formato)
+        if tiempo_actual in datos_reales:
+            fila = datos_reales[tiempo_actual]
+            resultado.append({"tiempo_str": tiempo_actual, "S": fila["S"], "A": fila["A"], "R": fila["R"], "conteo": fila["S"]+fila["A"]+fila["R"]})
+        else:
+            resultado.append({"tiempo_str": tiempo_actual, "S": 0, "A": 0, "R": 0, "conteo": 0})
+        actual_dt += delta
+        
+    return resultado
