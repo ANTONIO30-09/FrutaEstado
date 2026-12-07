@@ -85,6 +85,8 @@ def _loop(cfg: Config) -> int:
     ultimo_ok_ts = None
     ultimo_envio_monotonic = 0.0
     estado_anterior = None
+    contador_frames = 0
+    ultima_deteccion = None
 
     print(f"Sistema iniciado con YOLO. ESP32: {cfg.esp32_ip}:{cfg.esp32_port}")
     print("Presiona 'q' para salir.")

@@ -15,6 +15,12 @@ from src.cliente_esp32 import enviar_estado
 from dashboard.db import insertar_registro
 from dashboard.estado_compartido import get_perfil
 
+# Limita los hilos internos de OpenCV (resize/cvtColor/imencode) a 1.
+# Por defecto usa todos los nucleos disponibles y compite por CPU con
+# el hilo de inferencia ONNX (ya fijado a 1 hilo) y con Flask, saturando
+# la laptop (sin GPU dedicada) cuando la camara esta activa.
+cv2.setNumThreads(1)
+
 ESTADOS_ES = {"S": "Madura", "A": "Inmadura", "R": "Pasada"}
 
 class CameraManager:

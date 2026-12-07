@@ -60,8 +60,8 @@ def crear_app(db_path: str | None = None) -> Flask:
         config_path = Path(__file__).resolve().parent.parent / "config" / "dispositivos.json"
         cam_ip = "0"
         cam_port = "4747"
-        esp32_ip = "192.168.1.100"
-        
+        esp32_ip = "10.7.3.216"
+
         if config_path.exists():
             try:
                 saved = json.loads(config_path.read_text())
@@ -80,7 +80,7 @@ def crear_app(db_path: str | None = None) -> Flask:
         if request.method == "POST":
             cam_ip = request.form.get("cam_ip", "0")
             cam_port = request.form.get("cam_port", "4747")
-            esp32_ip = "192.168.1.100" # Valor por defecto, ya no se pide en la web
+            esp32_ip = "10.7.3.216" # Valor por defecto, ya no se pide en la web
             
             if cam_ip == "0" or cam_ip == "":
                 cam_url = "0"
@@ -180,6 +180,9 @@ def crear_app(db_path: str | None = None) -> Flask:
                 frame = camera_manager.get_frame()
                 if frame:
                     yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+                    # Sin este sleep, reenvía el mismo frame en bucle cerrado
+                    # (la IA solo actualiza frame_actual a ~10 FPS) y satura CPU/red.
+                    time.sleep(0.05)
                 else:
                     time.sleep(0.1)
         return Response(generate(), mimetype='multipart/x-mixed-replace; boundary=frame')

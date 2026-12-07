@@ -252,7 +252,7 @@ def clasificar_bbox(
     x2, y2 = min(w, x2), min(h, y2)
     
     if x2 <= x1 or y2 <= y1:
-        return ResultadoClasificacion(None, 0.0, 0.0, 0.0, 0, nombre_perfil)
+        return ResultadoClasificacion(None, 0.0, 0.0, 0.0, 0, perfil.nombre)
 
     roi = frame[y1:y2, x1:x2]
     return _clasificar_roi(roi, perfil, perfil.nombre)

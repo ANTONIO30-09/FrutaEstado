@@ -243,6 +243,10 @@ http://<IP-DE-LA-LAPTOP>:5000/
 
 La IP la puedes ver con `hostname -I` o `ip a`.
 
+### Rendimiento del streaming de cámara
+
+El endpoint `GET /video_feed` (usado por el botón "Encender Cámara" del dashboard) limita el envío de frames con un pequeño `sleep` entre cuadros. Sin este límite, el generador reenviaba el último frame disponible en un bucle cerrado (hasta ~1 GB cada 3 segundos), saturando CPU y red aunque la IA solo actualiza el frame real a ~10 FPS. Con el límite, el mismo lapso transmite ~1.6 MB — el dashboard y el cambio de fruta en caliente se mantienen responsivos con la cámara encendida.
+
 ### Cambiar de fruta desde el dashboard
 
 El dashboard incluye un selector arriba a la derecha. Al elegir una fruta:
